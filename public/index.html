@@ -146,6 +146,7 @@ const adminKey = (params.get('admin') || '').replace(/ /g, '+') || localStorage.
 if (params.get('admin')) { localStorage.setItem('karaokeAdmin', adminKey); history.replaceState(null, '', '/'); }
 
 let ws, state = null, player = null, playerReady = false, started = false;
+let playingId = null; // song id we've actually seen playing
 let loadedId = null, nextTimer = null, countdownTimer = null, watchdog = null;
 
 // ---------- info / QR
@@ -211,9 +212,12 @@ window.onYouTubeIframeAPIReady = () => {
       onReady: () => { playerReady = true; syncPlayer(); },
       onStateChange: (e) => {
         log('player state: ' + (STATE_NAMES[e.data] ?? e.data) + ' at ' + Math.round(player.getCurrentTime?.() || 0) + 's');
-        if (e.data === YT.PlayerState.PLAYING) { $('tapPlay').classList.add('hidden'); $('pauseBtn').textContent = '⏯ Pause'; }
+        if (e.data === YT.PlayerState.PLAYING) { if (currentVideoMatches()) playingId = loadedId; $('tapPlay').classList.add('hidden'); $('pauseBtn').textContent = '⏯ Pause'; }
         if (e.data === YT.PlayerState.PAUSED) $('pauseBtn').textContent = '▶ Play';
-        if (e.data === YT.PlayerState.ENDED && loadedId) send({ type: 'ended', id: loadedId });
+        if (e.data === YT.PlayerState.ENDED) {
+          if (loadedId && playingId === loadedId && currentVideoMatches()) send({ type: 'ended', id: loadedId });
+          else log('ignored an ended signal that was not for the current song');
+        }
       },
       // 100 = removed/private, 101/150 = owner blocked embedding, 2/5 = bad id / HTML5 error
       onError: (e) => { log('player error ' + e.data); showError(e.data); },
@@ -231,7 +235,7 @@ function syncPlayer() {
 
   if (!np) {
     clearTimers();
-    if (loadedId) { try { player.stopVideo(); } catch {} }
+    if (loadedId) { try { player.pauseVideo(); } catch {} }
     loadedId = null;
     $('banner').classList.add('hidden');
     $('tapPlay').classList.add('hidden');
@@ -243,7 +247,7 @@ function syncPlayer() {
   // New song: show "Up next" card with a countdown, then play.
   clearTimers();
   loadedId = np.id;
-  try { player.stopVideo(); } catch {}
+  try { player.pauseVideo(); } catch {}
   $('banner').classList.add('hidden');
   $('tapPlay').classList.add('hidden');
   document.querySelector('#nextScreen .next-label').textContent = np.retry ? 'Trying another version for' : 'Up next';
@@ -293,6 +297,11 @@ function showError(code) {
   show('errorScreen');
   // The server finds another version (new song id) or moves on; syncPlayer takes it from there.
   send({ type: 'error', id: loadedId, code });
+}
+
+function currentVideoMatches() {
+  const np = state && state.nowPlaying;
+  try { return !!np && player.getVideoData().video_id === np.videoId; } catch { return true; }
 }
 
 function clearTimers() { clearTimeout(nextTimer); clearInterval(countdownTimer); clearTimeout(watchdog); }

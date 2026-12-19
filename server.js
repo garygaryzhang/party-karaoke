@@ -426,6 +426,10 @@ wss.on('connection', (ws) => {
         if (!ws.isHost || !state.nowPlaying || state.nowPlaying.id !== m.id) return;
         if (m.type === 'ended') {
           const secs = Math.round((Date.now() - (state.nowPlaying.startedAt || Date.now())) / 1000);
+          if (secs < 15) {
+            console.log(`Ignored "ended" for ${state.nowPlaying.videoId} only ${secs}s after it started`);
+            return;
+          }
           console.log(`Song ended: ${state.nowPlaying.videoId} "${state.nowPlaying.title}" after ${secs}s (incl. 6s intro)`);
         }
         if (m.type === 'error') { handlePlaybackError(state.nowPlaying, Number(m.code) || 0); break; }
