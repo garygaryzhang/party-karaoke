@@ -109,7 +109,7 @@ if (params.get('admin')) { localStorage.setItem('karaokeAdmin', admin); history.
 let clientId = localStorage.getItem('karaokeClientId');
 if (!clientId) { clientId = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('karaokeClientId', clientId); }
 let name = localStorage.getItem('karaokeName') || '';
-let ws, state = null, privileged = false, lastResults = [];
+let ws, state = null, privileged = false, lastResults = [], lastHidden = 0;
 
 // ---------- name
 function askName() { $('nameInput').value = name; $('nameModal').classList.remove('hidden'); setTimeout(() => $('nameInput').focus(), 50); }
@@ -179,7 +179,7 @@ $('searchForm').onsubmit = async (e) => {
     const r = await fetch('/api/search?q=' + encodeURIComponent(q));
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Search failed');
-    lastResults = d.results;
+    lastResults = d.results; lastHidden = d.hidden || 0;
     renderResults();
   } catch (err) {
     $('searchView').innerHTML = `<div class="msg">😕 ${esc(err.message)}</div>`;
@@ -202,7 +202,7 @@ function renderResults() {
       <div class="meta"><div class="t">${esc(r.title)}</div><div class="c">${esc(r.channel)}${r.duration ? ' · ' + esc(r.duration) : ''}</div></div>
       <button class="add ${added ? 'done' : ''}" data-i="${i}" aria-label="Add">${added ? '✓' : '+'}</button>
     </div>`;
-  }).join('');
+  }).join('') + (lastHidden ? `<div class="msg" style="padding:16px">${lastHidden} video${lastHidden > 1 ? 's were' : ' was'} hidden because ${lastHidden > 1 ? "they can't" : "it can't"} play on the big screen.</div>` : '');
 }
 
 $('searchView').addEventListener('click', (e) => {

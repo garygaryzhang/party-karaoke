@@ -243,6 +243,7 @@ function syncPlayer() {
   try { player.stopVideo(); } catch {}
   $('banner').classList.add('hidden');
   $('tapPlay').classList.add('hidden');
+  document.querySelector('#nextScreen .next-label').textContent = np.retry ? 'Trying another version for' : 'Up next';
   $('nextSinger').textContent = np.singer;
   $('nextTitle').textContent = np.title;
   show('nextScreen');
@@ -278,17 +279,16 @@ let errorShownFor = null;
 function showError(code) {
   if (!loadedId || errorShownFor === loadedId) return;
   errorShownFor = loadedId;
-  const id = loadedId, np = state && state.nowPlaying;
+  const np = state && state.nowPlaying;
   clearTimers();
   $('tapPlay').classList.add('hidden');
   $('banner').classList.add('hidden');
   $('errTitle').textContent = np ? np.title + ' (' + np.singer + ')' : '';
-  $('errWhy').textContent = (YT_ERRORS[code] || 'Unknown problem.') + ' [YouTube error ' + code + '] Pick a different version of this song.';
+  $('errWhy').textContent = (YT_ERRORS[code] || 'Unknown problem.') + ' [YouTube error ' + code + ']';
+  $('errCount').textContent = 'Looking for another version…';
   show('errorScreen');
-  let n = 6;
-  $('errCount').textContent = 'Skipping in ' + n + '…';
-  countdownTimer = setInterval(() => { n -= 1; $('errCount').textContent = 'Skipping in ' + Math.max(n, 0) + '…'; }, 1000);
-  nextTimer = setTimeout(() => { clearTimers(); send({ type: 'error', id, code }); }, 6000);
+  // The server finds another version (new song id) or moves on; syncPlayer takes it from there.
+  send({ type: 'error', id: loadedId, code });
 }
 
 function clearTimers() { clearTimeout(nextTimer); clearInterval(countdownTimer); clearTimeout(watchdog); }

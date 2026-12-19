@@ -104,7 +104,7 @@ const searchCache = new Map();
 async function searchWithApi(q) {
   const u = new URL('https://www.googleapis.com/youtube/v3/search');
   u.search = new URLSearchParams({
-    part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '15', q, key: API_KEY,
+    part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '25', q, key: API_KEY,
   });
   const r = await fetch(u);
   if (!r.ok) throw new Error('YouTube API error ' + r.status + ': ' + (await r.text()).slice(0, 200));
@@ -149,7 +149,7 @@ async function searchWithoutKey(q) {
   const out = [];
   const seen = new Set();
   (function walk(node) {
-    if (!node || typeof node !== 'object' || out.length >= 15) return;
+    if (!node || typeof node !== 'object' || out.length >= 25) return;
     if (node.videoRenderer && node.videoRenderer.videoId) {
       const v = node.videoRenderer;
       if (!seen.has(v.videoId)) {
@@ -180,6 +180,73 @@ function videoIdFromText(text) {
   return m ? m[1] : null;
 }
 
+// ---------------------------------------------------------------- Can it play outside YouTube?
+// Many music videos are blocked from playing on other websites (YouTube error 150).
+// Ask YouTube's embedded player directly before offering a video to guests.
+const embedCache = new Map();
+const EMBED_URL = PUBLIC_URL || 'http://localhost';
+
+async function embedStatus(videoId) {
+  const c = embedCache.get(videoId);
+  if (c && Date.now() - c.t < 6 * 3600 * 1000) return c.ok;
+  let ok = null;
+  try {
+    const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+      method: 'POST',
+      signal: AbortSignal.timeout(5000),
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+        Origin: 'https://www.youtube.com',
+        Referer: 'https://www.youtube.com/embed/' + videoId,
+      },
+      body: JSON.stringify({
+        videoId,
+        context: {
+          client: { clientName: 'WEB_EMBEDDED_PLAYER', clientVersion: '1.20250101.01.00', hl: 'en', gl: 'US' },
+          thirdParty: { embedUrl: EMBED_URL },
+        },
+        contentCheckOk: true,
+        racyCheckOk: true,
+      }),
+    });
+    if (r.ok) {
+      const d = await r.json();
+      const st = d.playabilityStatus?.status;
+      const reason = d.playabilityStatus?.reason || '';
+      if (st === 'OK') ok = true;
+      else if (st === 'UNPLAYABLE' || st === 'ERROR') ok = false;
+      else if (st === 'LOGIN_REQUIRED' && /age/i.test(reason)) ok = false; // age-restricted never plays embedded
+      // Anything else (e.g. a bot check on the server) = unknown, so we don't hide good videos.
+    }
+  } catch { /* unknown */ }
+  if (ok !== null) embedCache.set(videoId, { ok, t: Date.now() });
+  return ok;
+}
+
+async function filterPlayable(results) {
+  const statuses = await Promise.all(results.map((r) => embedStatus(r.videoId)));
+  const kept = results.filter((r, i) => statuses[i] !== false).slice(0, 15);
+  const stats = { ok: 0, blocked: 0, unknown: 0 };
+  statuses.forEach((st) => stats[st === true ? 'ok' : st === false ? 'blocked' : 'unknown']++);
+  console.log(`Embed check: ${stats.ok} playable, ${stats.blocked} blocked, ${stats.unknown} unknown`);
+  return { results: kept, hidden: stats.blocked };
+}
+
+async function findAlternative(song) {
+  let q = song.title.replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\s+/g, ' ').trim() || song.title;
+  if (!/karaoke/i.test(q)) q += ' karaoke';
+  const results = API_KEY ? await searchWithApi(q) : await searchWithoutKey(q);
+  const candidates = results.filter((r) => !song.tried.includes(r.videoId)).slice(0, 8);
+  let unknown = null;
+  for (const r of candidates) {
+    const st = await embedStatus(r.videoId);
+    if (st === true) return r;
+    if (st === null && !unknown) unknown = r;
+  }
+  return unknown;
+}
+
 // ---------------------------------------------------------------- HTTP
 const app = express();
 app.use(express.json({ limit: '20kb' }));
@@ -200,6 +267,9 @@ app.get('/api/search', async (req, res) => {
   // Pasted link? Look it up directly.
   const id = videoIdFromText(q);
   if (id) {
+    if ((await embedStatus(id)) === false) {
+      return res.status(422).json({ error: "That video's owner doesn't allow it to play outside YouTube. Try a different version." });
+    }
     try {
       const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id));
       const d = r.ok ? await r.json() : {};
@@ -211,11 +281,12 @@ app.get('/api/search', async (req, res) => {
 
   const key = q.toLowerCase();
   const hit = searchCache.get(key);
-  if (hit && Date.now() - hit.t < 10 * 60 * 1000) return res.json({ results: hit.results });
+  if (hit && Date.now() - hit.t < 10 * 60 * 1000) return res.json(hit.data);
   try {
-    const results = API_KEY ? await searchWithApi(q) : await searchWithoutKey(q);
-    searchCache.set(key, { t: Date.now(), results });
-    res.json({ results });
+    const raw = API_KEY ? await searchWithApi(q) : await searchWithoutKey(q);
+    const data = await filterPlayable(raw);
+    searchCache.set(key, { t: Date.now(), data });
+    res.json(data);
   } catch (e) {
     console.error('Search failed:', e.message);
     res.status(502).json({ error: 'Search failed. Try again, or paste a YouTube link instead.' });
@@ -229,7 +300,7 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 function viewFor(ws) {
   const strip = (s) => s && {
     id: s.id, videoId: s.videoId, title: s.title, channel: s.channel, thumb: s.thumb,
-    duration: s.duration, singer: s.singer, mine: s.clientId === ws.clientId, error: s.error || 0,
+    duration: s.duration, singer: s.singer, mine: s.clientId === ws.clientId, error: s.error || 0, retry: !!s.retry,
   };
   return {
     type: 'state',
@@ -251,6 +322,44 @@ function broadcast() {
 
 function toHosts(msg) {
   for (const ws of wss.clients) if (ws.readyState === 1 && ws.isHost) ws.send(JSON.stringify(msg));
+}
+
+function toSinger(song, text) {
+  for (const c of wss.clients) {
+    if (c.readyState === 1 && c.clientId === song.clientId) c.send(JSON.stringify({ type: 'toast', text }));
+  }
+}
+
+// A video refused to play: try up to 2 other versions of the same song, then give up and move on.
+async function handlePlaybackError(np, code) {
+  if (np.handlingError) return;
+  np.handlingError = true;
+  np.error = code;
+  np.tried = [...(np.tried || []), np.videoId];
+  embedCache.set(np.videoId, { ok: false, t: Date.now() });
+  console.log(`Video ${np.videoId} "${np.title}" failed with YouTube error ${code}`);
+
+  let alt = null;
+  if (np.tried.length <= 2) {
+    try { alt = await findAlternative(np); } catch (e) { console.log('Alternative search failed:', e.message); }
+  }
+  if (state.nowPlaying !== np) return; // someone skipped meanwhile
+
+  if (alt) {
+    console.log(`  -> trying another version: ${alt.videoId} "${alt.title}"`);
+    state.history.unshift({ ...np, finishedAt: Date.now() });
+    state.history = state.history.slice(0, 50);
+    state.nowPlaying = {
+      ...np, id: crypto.randomUUID(), videoId: alt.videoId, title: clean(alt.title) || np.title,
+      channel: clean(alt.channel, 80), thumb: `https://i.ytimg.com/vi/${alt.videoId}/mqdefault.jpg`,
+      duration: clean(alt.duration, 10), retry: true, error: 0, handlingError: false, startedAt: Date.now(),
+    };
+    toSinger(np, "Your first version couldn't play on the big screen, so we found another one 🎤");
+  } else {
+    toSinger(np, `"${np.title.slice(0, 40)}" couldn't play on the big screen (error ${code}). Try adding a different version!`);
+    advance();
+  }
+  broadcast();
 }
 
 wss.on('connection', (ws) => {
@@ -310,16 +419,7 @@ wss.on('connection', (ws) => {
       case 'ended':
       case 'error': {
         if (!ws.isHost || !state.nowPlaying || state.nowPlaying.id !== m.id) return;
-        if (m.type === 'error') {
-          const np = state.nowPlaying, code = Number(m.code) || 0;
-          console.log(`Video ${np.videoId} "${np.title}" failed with YouTube error ${code}, skipping`);
-          np.error = code;
-          for (const c of wss.clients) {
-            if (c.readyState === 1 && c.clientId === np.clientId) {
-              c.send(JSON.stringify({ type: 'toast', text: `"${np.title.slice(0, 40)}" couldn't play on the big screen (error ${code}). Try a different version!` }));
-            }
-          }
-        }
+        if (m.type === 'error') { handlePlaybackError(state.nowPlaying, Number(m.code) || 0); break; }
         advance();
         broadcast();
         break;
