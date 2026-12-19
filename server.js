@@ -375,6 +375,7 @@ wss.on('connection', (ws) => {
         ws.isAdmin = !!m.admin && m.admin === ADMIN_TOKEN;
         ws.isHost = m.role === 'host' && (!LOCK_HOST || ws.isAdmin);
         if (m.role === 'host' && !ws.isHost) reply({ type: 'needKey' });
+        if (ws.isHost) console.log(`[screen] connected: ${clean(m.ua, 300)}`);
         ws.clientId = clean(m.clientId, 64) || null;
         reply(viewFor(ws));
         break;
@@ -416,9 +417,17 @@ wss.on('connection', (ws) => {
         break;
       }
 
+      case 'log':
+        if (ws.isHost) console.log(`[screen] ${clean(m.msg, 300)}`);
+        break;
+
       case 'ended':
       case 'error': {
         if (!ws.isHost || !state.nowPlaying || state.nowPlaying.id !== m.id) return;
+        if (m.type === 'ended') {
+          const secs = Math.round((Date.now() - (state.nowPlaying.startedAt || Date.now())) / 1000);
+          console.log(`Song ended: ${state.nowPlaying.videoId} "${state.nowPlaying.title}" after ${secs}s (incl. 6s intro)`);
+        }
         if (m.type === 'error') { handlePlaybackError(state.nowPlaying, Number(m.code) || 0); break; }
         advance();
         broadcast();

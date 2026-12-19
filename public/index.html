@@ -157,7 +157,7 @@ fetch('/api/info').then((r) => r.json()).then((info) => {
 // ---------- websocket
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
-  ws.onopen = () => { $('status').classList.add('hidden'); send({ type: 'hello', role: 'host', clientId: 'host', admin: adminKey }); };
+  ws.onopen = () => { $('status').classList.add('hidden'); send({ type: 'hello', role: 'host', clientId: 'host', admin: adminKey, ua: navigator.userAgent }); };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === 'state') { state = m.state; render(); syncPlayer(); }
@@ -170,6 +170,8 @@ function connect() {
   ws.onclose = () => { $('status').classList.remove('hidden'); setTimeout(connect, 1500); };
 }
 const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+const STATE_NAMES = { '-1': 'unstarted', 0: 'ended', 1: 'playing', 2: 'paused', 3: 'buffering', 5: 'cued' };
+const log = (msg) => send({ type: 'log', msg: (state && state.nowPlaying ? '[' + state.nowPlaying.videoId + '] ' : '') + msg });
 connect();
 
 // ---------- render queue
@@ -208,12 +210,13 @@ window.onYouTubeIframeAPIReady = () => {
     events: {
       onReady: () => { playerReady = true; syncPlayer(); },
       onStateChange: (e) => {
+        log('player state: ' + (STATE_NAMES[e.data] ?? e.data) + ' at ' + Math.round(player.getCurrentTime?.() || 0) + 's');
         if (e.data === YT.PlayerState.PLAYING) { $('tapPlay').classList.add('hidden'); $('pauseBtn').textContent = '⏯ Pause'; }
         if (e.data === YT.PlayerState.PAUSED) $('pauseBtn').textContent = '▶ Play';
         if (e.data === YT.PlayerState.ENDED && loadedId) send({ type: 'ended', id: loadedId });
       },
       // 100 = removed/private, 101/150 = owner blocked embedding, 2/5 = bad id / HTML5 error
-      onError: (e) => showError(e.data),
+      onError: (e) => { log('player error ' + e.data); showError(e.data); },
     },
   });
 };
@@ -258,11 +261,12 @@ function playCurrent(np) {
   show(null);
   $('banner').classList.remove('hidden');
   setTimeout(() => $('banner').classList.add('hidden'), 12000);
+  log('loading video');
   player.loadVideoById(np.videoId);
   // If the browser blocked autoplay, offer a big play button.
   watchdog = setTimeout(() => {
     const st = player.getPlayerState?.();
-    if (st !== YT.PlayerState.PLAYING && st !== YT.PlayerState.BUFFERING) $('tapPlay').classList.remove('hidden');
+    if (st !== YT.PlayerState.PLAYING && st !== YT.PlayerState.BUFFERING) { log('did not autoplay (state ' + (STATE_NAMES[st] ?? st) + '), showing tap-to-play'); $('tapPlay').classList.remove('hidden'); }
   }, 4000);
 }
 
@@ -302,7 +306,7 @@ $('startBtn').onclick = () => {
   if (state && !state.nowPlaying) show('idleScreen');
   document.documentElement.requestFullscreen?.().catch(() => {});
 };
-$('tapPlay').onclick = () => { player.playVideo(); $('tapPlay').classList.add('hidden'); };
+$('tapPlay').onclick = () => { log('tap-to-play pressed'); player.playVideo(); $('tapPlay').classList.add('hidden'); };
 
 // ---------- controls
 function handleControl(action) {
