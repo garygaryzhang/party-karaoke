@@ -133,7 +133,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<'
 const INTERSTITIAL_SECONDS = 6;
 
 const params = new URLSearchParams(location.search);
-const adminKey = params.get('admin') || localStorage.getItem('karaokeAdmin') || '';
+const adminKey = (params.get('admin') || '').replace(/ /g, '+') || localStorage.getItem('karaokeAdmin') || '';
 if (params.get('admin')) { localStorage.setItem('karaokeAdmin', adminKey); history.replaceState(null, '', '/'); }
 
 let ws, state = null, player = null, playerReady = false, started = false;

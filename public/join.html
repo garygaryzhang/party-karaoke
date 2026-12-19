@@ -103,7 +103,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
 const params = new URLSearchParams(location.search);
-const admin = params.get('admin') || localStorage.getItem('karaokeAdmin') || '';
+const admin = (params.get('admin') || '').replace(/ /g, '+') || localStorage.getItem('karaokeAdmin') || '';
 if (params.get('admin')) { localStorage.setItem('karaokeAdmin', admin); history.replaceState(null, '', '/join'); }
 
 let clientId = localStorage.getItem('karaokeClientId');
