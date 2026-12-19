@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Party Karaoke – Main Screen</title>
 <style>
@@ -103,6 +104,14 @@
       <div class="countdown" id="countdown"></div>
     </div>
 
+    <!-- Video couldn't play -->
+    <div class="overlay hidden" id="errorScreen">
+      <div class="next-label" style="color:#ff6b6b">Can't play this one 😕</div>
+      <div class="next-title" id="errTitle" style="margin-top:2vh"></div>
+      <div class="hint" id="errWhy" style="margin-top:2vh;max-width:70%"></div>
+      <div class="countdown" id="errCount"></div>
+    </div>
+
     <button class="btn-start tap-play hidden" id="tapPlay">▶ Tap to play</button>
 
     <div class="controls" id="controls">
@@ -194,7 +203,8 @@ document.head.appendChild(tag);
 window.onYouTubeIframeAPIReady = () => {
   player = new YT.Player('player', {
     width: '100%', height: '100%',
-    playerVars: { autoplay: 1, controls: 1, rel: 0, modestbranding: 1, playsinline: 1, fs: 0, iv_load_policy: 3 },
+    host: 'https://www.youtube.com',
+    playerVars: { origin: location.origin, widget_referrer: location.href, autoplay: 1, controls: 1, rel: 0, modestbranding: 1, playsinline: 1, fs: 0, iv_load_policy: 3 },
     events: {
       onReady: () => { playerReady = true; syncPlayer(); },
       onStateChange: (e) => {
@@ -203,13 +213,13 @@ window.onYouTubeIframeAPIReady = () => {
         if (e.data === YT.PlayerState.ENDED && loadedId) send({ type: 'ended', id: loadedId });
       },
       // 100 = removed/private, 101/150 = owner blocked embedding, 2/5 = bad id / HTML5 error
-      onError: (e) => { if (loadedId) send({ type: 'error', id: loadedId, code: e.data }); },
+      onError: (e) => showError(e.data),
     },
   });
 };
 
 function show(id) {
-  ['startScreen', 'idleScreen', 'nextScreen'].forEach((s) => $(s).classList.toggle('hidden', s !== id));
+  ['startScreen', 'idleScreen', 'nextScreen', 'errorScreen'].forEach((s) => $(s).classList.toggle('hidden', s !== id));
 }
 
 function syncPlayer() {
@@ -253,6 +263,32 @@ function playCurrent(np) {
     const st = player.getPlayerState?.();
     if (st !== YT.PlayerState.PLAYING && st !== YT.PlayerState.BUFFERING) $('tapPlay').classList.remove('hidden');
   }, 4000);
+}
+
+const YT_ERRORS = {
+  2: 'The video link is invalid.',
+  5: 'The video player hit a playback problem on this device.',
+  100: 'The video was removed or made private.',
+  101: "The video's owner doesn't allow it to be played outside YouTube.",
+  150: "The video's owner doesn't allow it to be played outside YouTube.",
+  152: "The video's owner doesn't allow it to be played outside YouTube.",
+  153: 'YouTube rejected the player setup (missing site address).',
+};
+let errorShownFor = null;
+function showError(code) {
+  if (!loadedId || errorShownFor === loadedId) return;
+  errorShownFor = loadedId;
+  const id = loadedId, np = state && state.nowPlaying;
+  clearTimers();
+  $('tapPlay').classList.add('hidden');
+  $('banner').classList.add('hidden');
+  $('errTitle').textContent = np ? np.title + ' (' + np.singer + ')' : '';
+  $('errWhy').textContent = (YT_ERRORS[code] || 'Unknown problem.') + ' [YouTube error ' + code + '] Pick a different version of this song.';
+  show('errorScreen');
+  let n = 6;
+  $('errCount').textContent = 'Skipping in ' + n + '…';
+  countdownTimer = setInterval(() => { n -= 1; $('errCount').textContent = 'Skipping in ' + Math.max(n, 0) + '…'; }, 1000);
+  nextTimer = setTimeout(() => { clearTimers(); send({ type: 'error', id, code }); }, 6000);
 }
 
 function clearTimers() { clearTimeout(nextTimer); clearInterval(countdownTimer); clearTimeout(watchdog); }

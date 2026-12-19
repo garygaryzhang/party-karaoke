@@ -229,7 +229,7 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 function viewFor(ws) {
   const strip = (s) => s && {
     id: s.id, videoId: s.videoId, title: s.title, channel: s.channel, thumb: s.thumb,
-    duration: s.duration, singer: s.singer, mine: s.clientId === ws.clientId,
+    duration: s.duration, singer: s.singer, mine: s.clientId === ws.clientId, error: s.error || 0,
   };
   return {
     type: 'state',
@@ -310,7 +310,16 @@ wss.on('connection', (ws) => {
       case 'ended':
       case 'error': {
         if (!ws.isHost || !state.nowPlaying || state.nowPlaying.id !== m.id) return;
-        if (m.type === 'error') console.log(`Video ${state.nowPlaying.videoId} can't be embedded (code ${m.code}), skipping`);
+        if (m.type === 'error') {
+          const np = state.nowPlaying, code = Number(m.code) || 0;
+          console.log(`Video ${np.videoId} "${np.title}" failed with YouTube error ${code}, skipping`);
+          np.error = code;
+          for (const c of wss.clients) {
+            if (c.readyState === 1 && c.clientId === np.clientId) {
+              c.send(JSON.stringify({ type: 'toast', text: `"${np.title.slice(0, 40)}" couldn't play on the big screen (error ${code}). Try a different version!` }));
+            }
+          }
+        }
         advance();
         broadcast();
         break;

@@ -260,7 +260,7 @@ function renderQueue() {
 
   if (state.history.length) {
     html += '<h3>Already sung</h3>' + state.history.map((s) =>
-      `<div class="row" style="opacity:.55"><img src="${esc(s.thumb)}" alt="" loading="lazy" style="width:80px;height:45px"><div class="meta"><div class="t">${esc(s.title)}</div><div class="s">${esc(s.singer)}</div></div></div>`).join('');
+      `<div class="row" style="opacity:.55"><img src="${esc(s.thumb)}" alt="" loading="lazy" style="width:80px;height:45px"><div class="meta"><div class="t">${esc(s.title)}</div><div class="s">${esc(s.singer)}${s.error ? ` · <span style="color:#ff6b6b">couldn't play (error ${s.error})</span>` : ''}</div></div></div>`).join('');
   }
   $('queueView').innerHTML = html;
   const fair = $('fair');
