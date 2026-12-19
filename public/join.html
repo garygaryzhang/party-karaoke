@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0816">
+<title>Party Karaoke – Add songs</title>
+<style>
+  :root { --bg:#0b0816; --panel:#151027; --line:#2a2145; --text:#f4f1ff; --dim:#a79fc4; --pink:#ff3d9a; --cyan:#3de0ff; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; min-height:100vh; padding-bottom:calc(76px + env(safe-area-inset-bottom)); }
+  header { position:sticky; top:0; z-index:5; background:rgba(11,8,22,.92); backdrop-filter:blur(10px); padding:14px 16px 10px; border-bottom:1px solid var(--line); }
+  .top { display:flex; justify-content:space-between; align-items:center; }
+  .brand { font-weight:800; font-size:20px; }
+  .brand span { color:var(--pink); }
+  .me { font-size:14px; color:var(--dim); background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:6px 12px; }
+  .me b { color:var(--text); }
+  .search { display:flex; gap:8px; margin-top:12px; }
+  input[type=text] { flex:1; font-size:17px; padding:12px 14px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--text); outline:none; min-width:0; }
+  input[type=text]:focus { border-color:var(--pink); }
+  .btn { font-size:16px; font-weight:700; border:0; border-radius:12px; padding:12px 16px; color:#fff; background:linear-gradient(90deg,var(--pink),#8a3dff); cursor:pointer; }
+  .btn.ghost { background:var(--panel); border:1px solid var(--line); color:var(--text); font-weight:600; }
+  .btn.small { padding:8px 12px; font-size:14px; border-radius:10px; }
+  .opt { margin-top:8px; font-size:14px; color:var(--dim); display:flex; align-items:center; gap:8px; }
+  .opt input { width:18px; height:18px; accent-color:var(--pink); }
+
+  main { padding:8px 12px; }
+  .row { display:flex; gap:12px; align-items:center; padding:10px 4px; border-bottom:1px solid var(--line); }
+  .row img { width:112px; height:63px; object-fit:cover; border-radius:8px; flex:none; background:#222; }
+  .meta { flex:1; min-width:0; }
+  .t { font-size:15px; font-weight:600; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .c { font-size:13px; color:var(--dim); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .s { font-size:13px; color:var(--pink); font-weight:700; margin-top:3px; }
+  .s.mine::after { content:' (you)'; color:var(--cyan); }
+  .add { flex:none; width:44px; height:44px; border-radius:50%; border:0; font-size:24px; font-weight:700; color:#fff; background:var(--pink); cursor:pointer; }
+  .add.done { background:#2bb673; font-size:20px; }
+  .n { width:24px; text-align:center; color:var(--cyan); font-weight:800; flex:none; }
+  .msg { color:var(--dim); text-align:center; padding:40px 20px; line-height:1.5; }
+  h3 { font-size:12px; letter-spacing:3px; text-transform:uppercase; color:var(--dim); margin:18px 4px 6px; }
+  .nowcard { background:linear-gradient(135deg,rgba(255,61,154,.18),rgba(138,61,255,.12)); border:1px solid rgba(255,61,154,.35); border-radius:14px; padding:10px; }
+  .nowcard .row { border:0; padding:0; }
+  .ctl { display:flex; gap:8px; margin-top:10px; }
+  .ctl .btn { flex:1; }
+  .linkbtn { background:none; border:0; color:var(--dim); font-size:13px; padding:6px; cursor:pointer; }
+
+  nav { position:fixed; left:0; right:0; bottom:0; display:flex; background:rgba(21,16,39,.96); backdrop-filter:blur(10px); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); z-index:6; }
+  nav button { flex:1; background:none; border:0; color:var(--dim); font-size:13px; padding:10px 0 12px; cursor:pointer; }
+  nav button .i { font-size:22px; display:block; }
+  nav button.on { color:var(--pink); }
+  .badge { background:var(--pink); color:#fff; border-radius:999px; font-size:11px; padding:1px 6px; margin-left:3px; }
+
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.7); display:flex; align-items:center; justify-content:center; z-index:10; padding:20px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:24px; width:100%; max-width:380px; text-align:center; }
+  .card h2 { font-size:24px; margin-bottom:6px; }
+  .card p { color:var(--dim); margin-bottom:16px; }
+  .card input { width:100%; margin-bottom:12px; text-align:center; }
+  .card .btn { width:100%; }
+  .toast { position:fixed; left:50%; bottom:calc(90px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:#fff; color:#111; font-weight:600; padding:12px 18px; border-radius:999px; z-index:20; box-shadow:0 10px 30px rgba(0,0,0,.4); max-width:90%; text-align:center; transition:opacity .3s; }
+  .hidden { display:none !important; }
+  .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--pink); border-radius:50%; animation:spin 1s linear infinite; margin:40px auto; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .admin-tag { font-size:11px; background:var(--cyan); color:#000; border-radius:6px; padding:2px 6px; margin-left:6px; font-weight:700; vertical-align:middle; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="brand">🎤 Party <span>Karaoke</span><span id="adminTag" class="admin-tag hidden">HOST</span></div>
+    <button class="me" id="meBtn">Singing as <b id="meName"></b></button>
+  </div>
+  <form class="search" id="searchForm">
+    <input type="text" id="q" placeholder="Song or artist, or paste a YouTube link" autocomplete="off" enterkeyhint="search">
+    <button class="btn" type="submit">Search</button>
+  </form>
+  <label class="opt"><input type="checkbox" id="karaokeOnly" checked> Karaoke versions (with lyrics) only</label>
+</header>
+
+<main>
+  <section id="searchView">
+    <div class="msg">Search for a song and tap <b>+</b> to add it to the queue.<br>It'll play on the big screen when it's your turn.</div>
+  </section>
+  <section id="queueView" class="hidden"></section>
+</main>
+
+<nav>
+  <button id="tabSearch" class="on"><span class="i">🔎</span>Search</button>
+  <button id="tabQueue"><span class="i">📜</span>Queue <span id="qBadge" class="badge hidden"></span></button>
+</nav>
+
+<div class="modal hidden" id="nameModal">
+  <form class="card" id="nameForm">
+    <h2>🎤 Who's singing?</h2>
+    <p>Your name shows on the big screen when it's your turn.</p>
+    <input type="text" id="nameInput" maxlength="30" placeholder="Your name" autocomplete="nickname" required>
+    <button class="btn" type="submit">Let's go!</button>
+  </form>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+const params = new URLSearchParams(location.search);
+const admin = params.get('admin') || localStorage.getItem('karaokeAdmin') || '';
+if (params.get('admin')) { localStorage.setItem('karaokeAdmin', admin); history.replaceState(null, '', '/join'); }
+
+let clientId = localStorage.getItem('karaokeClientId');
+if (!clientId) { clientId = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('karaokeClientId', clientId); }
+let name = localStorage.getItem('karaokeName') || '';
+let ws, state = null, privileged = false, lastResults = [];
+
+// ---------- name
+function askName() { $('nameInput').value = name; $('nameModal').classList.remove('hidden'); setTimeout(() => $('nameInput').focus(), 50); }
+$('nameForm').onsubmit = (e) => {
+  e.preventDefault();
+  name = $('nameInput').value.trim().slice(0, 30);
+  if (!name) return;
+  localStorage.setItem('karaokeName', name);
+  $('meName').textContent = name;
+  $('nameModal').classList.add('hidden');
+  $('q').focus();
+};
+$('meBtn').onclick = askName;
+$('meName').textContent = name || '…';
+if (!name) askName();
+
+// ---------- websocket
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.onopen = () => send({ type: 'hello', role: 'guest', clientId, admin });
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'state') {
+      state = m.state; privileged = m.privileged;
+      $('adminTag').classList.toggle('hidden', !privileged);
+      renderQueue(); renderResults();
+    }
+    if (m.type === 'toast') toast(m.text);
+  };
+  ws.onclose = () => setTimeout(connect, 1500);
+}
+const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+connect();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ws.readyState > 1) connect(); });
+
+// ---------- toast
+let toastTimer;
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text; t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+}
+
+// ---------- tabs
+function tab(which) {
+  $('searchView').classList.toggle('hidden', which !== 'search');
+  $('queueView').classList.toggle('hidden', which !== 'queue');
+  $('tabSearch').classList.toggle('on', which === 'search');
+  $('tabQueue').classList.toggle('on', which === 'queue');
+  window.scrollTo(0, 0);
+}
+$('tabSearch').onclick = () => tab('search');
+$('tabQueue').onclick = () => tab('queue');
+
+// ---------- search
+$('searchForm').onsubmit = async (e) => {
+  e.preventDefault();
+  let q = $('q').value.trim();
+  if (!q) return;
+  $('q').blur();
+  tab('search');
+  const isLink = /youtu\.?be/.test(q);
+  if ($('karaokeOnly').checked && !isLink && !/karaoke/i.test(q)) q += ' karaoke';
+  $('searchView').innerHTML = '<div class="spinner"></div>';
+  try {
+    const r = await fetch('/api/search?q=' + encodeURIComponent(q));
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Search failed');
+    lastResults = d.results;
+    renderResults();
+  } catch (err) {
+    $('searchView').innerHTML = `<div class="msg">😕 ${esc(err.message)}</div>`;
+  }
+};
+
+function inQueue(videoId) {
+  return state && [state.nowPlaying, ...state.queue].some((s) => s && s.videoId === videoId);
+}
+
+function renderResults() {
+  if (!lastResults.length) {
+    if ($('searchView').querySelector('.row')) $('searchView').innerHTML = '<div class="msg">No results. Try different words.</div>';
+    return;
+  }
+  $('searchView').innerHTML = lastResults.map((r, i) => {
+    const added = inQueue(r.videoId);
+    return `<div class="row">
+      <img src="${esc(r.thumb)}" alt="" loading="lazy">
+      <div class="meta"><div class="t">${esc(r.title)}</div><div class="c">${esc(r.channel)}${r.duration ? ' · ' + esc(r.duration) : ''}</div></div>
+      <button class="add ${added ? 'done' : ''}" data-i="${i}" aria-label="Add">${added ? '✓' : '+'}</button>
+    </div>`;
+  }).join('');
+}
+
+$('searchView').addEventListener('click', (e) => {
+  const b = e.target.closest('.add');
+  if (!b || b.classList.contains('done')) return;
+  if (!name) return askName();
+  const r = lastResults[+b.dataset.i];
+  send({ type: 'add', singer: name, song: r });
+  b.classList.add('done'); b.textContent = '✓';
+});
+
+// ---------- queue
+function renderQueue() {
+  const np = state.nowPlaying;
+  const mineCount = state.queue.filter((s) => s.mine).length;
+  const myNext = state.queue.findIndex((s) => s.mine);
+  $('qBadge').textContent = state.queue.length;
+  $('qBadge').classList.toggle('hidden', !state.queue.length);
+
+  let html = '<h3>Now singing</h3>';
+  if (np) {
+    const canCtl = privileged || np.mine;
+    html += `<div class="nowcard"><div class="row">
+        <img src="${esc(np.thumb)}" alt=""><div class="meta"><div class="t">${esc(np.title)}</div><div class="s ${np.mine ? 'mine' : ''}">🎤 ${esc(np.singer)}</div></div>
+      </div>
+      ${canCtl ? `<div class="ctl">
+        <button class="btn ghost small" data-act="toggle">⏯ Pause/Play</button>
+        <button class="btn ghost small" data-act="restart">⏮ Restart</button>
+        <button class="btn ghost small" data-act="skip" data-id="${esc(np.id)}">⏭ Skip</button>
+      </div>` : ''}</div>`;
+  } else {
+    html += '<div class="msg">Nothing playing. Add a song!</div>';
+  }
+
+  if (mineCount) {
+    html += `<div class="msg" style="padding:14px 10px 0">You have <b>${mineCount}</b> song${mineCount > 1 ? 's' : ''} queued · next one is <b>#${myNext + 1}</b></div>`;
+  }
+
+  html += `<h3>Up next (${state.queue.length})</h3>`;
+  html += state.queue.length
+    ? state.queue.map((s, i) => `<div class="row">
+        <div class="n">${i + 1}</div>
+        <img src="${esc(s.thumb)}" alt="" loading="lazy" style="width:80px;height:45px">
+        <div class="meta"><div class="t">${esc(s.title)}</div><div class="s ${s.mine ? 'mine' : ''}">${esc(s.singer)}</div></div>
+        ${privileged && i > 0 ? `<button class="linkbtn" data-act="playNext" data-id="${esc(s.id)}" title="Move to top">⬆</button>` : ''}
+        ${s.mine || privileged ? `<button class="linkbtn" data-act="remove" data-id="${esc(s.id)}" title="Remove">✕</button>` : ''}
+      </div>`).join('')
+    : '<div class="msg">The queue is empty.</div>';
+
+  if (privileged) {
+    html += `<h3>Host settings</h3>
+      <label class="opt" style="margin:6px 4px"><input type="checkbox" id="fair" ${state.fairRotation ? 'checked' : ''}> Fair rotation (everyone gets a turn before anyone sings twice)</label>
+      <div style="padding:10px 4px"><button class="btn ghost small" data-act="clear">🗑 Clear queue</button></div>`;
+  }
+
+  if (state.history.length) {
+    html += '<h3>Already sung</h3>' + state.history.map((s) =>
+      `<div class="row" style="opacity:.55"><img src="${esc(s.thumb)}" alt="" loading="lazy" style="width:80px;height:45px"><div class="meta"><div class="t">${esc(s.title)}</div><div class="s">${esc(s.singer)}</div></div></div>`).join('');
+  }
+  $('queueView').innerHTML = html;
+  const fair = $('fair');
+  if (fair) fair.onchange = () => send({ type: 'fairRotation', value: fair.checked });
+}
+
+$('queueView').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const act = b.dataset.act, id = b.dataset.id;
+  if (act === 'remove') { if (confirm('Remove this song?')) send({ type: 'remove', id }); }
+  else if (act === 'skip') { if (confirm('Skip the current song?')) send({ type: 'skip', id }); }
+  else if (act === 'clear') { if (confirm('Clear the whole queue?')) send({ type: 'clear' }); }
+  else if (act === 'playNext') send({ type: 'playNext', id });
+  else send({ type: 'control', action: act });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Party Karaoke – Main Screen</title>
+<style>
+  :root { --bg:#0b0816; --panel:#151027; --line:#2a2145; --text:#f4f1ff; --dim:#a79fc4; --pink:#ff3d9a; --cyan:#3de0ff; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { height:100%; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; overflow:hidden; }
+  .app { display:grid; grid-template-columns:1fr 380px; height:100vh; }
+  .app.wide { grid-template-columns:1fr 0; }
+  .app.wide .side { display:none; }
+
+  /* Stage */
+  .stage { position:relative; background:#000; overflow:hidden; }
+  #player, #player iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  .overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4vh; background:radial-gradient(ellipse at top, #2a1150 0%, var(--bg) 70%); z-index:5; }
+  .hidden { display:none !important; }
+  .brand { font-size:clamp(28px,4vw,56px); font-weight:800; letter-spacing:-1px; }
+  .brand span { color:var(--pink); text-shadow:0 0 24px rgba(255,61,154,.6); }
+  .big-qr { background:#fff; padding:14px; border-radius:20px; margin:3vh 0 2vh; width:min(42vh,36vw); box-shadow:0 0 60px rgba(61,224,255,.25); }
+  .big-qr img { width:100%; display:block; }
+  .url { color:var(--cyan); font-size:clamp(16px,1.6vw,24px); font-weight:600; }
+  .hint { color:var(--dim); font-size:clamp(14px,1.4vw,20px); margin-top:1vh; }
+  .btn-start { margin-top:4vh; font-size:clamp(20px,2.2vw,32px); font-weight:700; padding:18px 48px; border:0; border-radius:999px; color:#fff; background:linear-gradient(90deg,var(--pink),#8a3dff); cursor:pointer; box-shadow:0 10px 40px rgba(255,61,154,.4); }
+  .next-label { color:var(--cyan); text-transform:uppercase; letter-spacing:4px; font-weight:700; font-size:clamp(14px,1.4vw,20px); }
+  .next-singer { font-size:clamp(40px,7vw,110px); font-weight:900; margin:1vh 0; color:var(--pink); text-shadow:0 0 40px rgba(255,61,154,.5); }
+  .next-title { font-size:clamp(20px,2.6vw,40px); font-weight:600; max-width:80%; }
+  .countdown { margin-top:3vh; font-size:clamp(40px,5vw,72px); font-weight:800; color:var(--dim); }
+  .tap-play { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:6; }
+
+  .controls { position:absolute; left:16px; bottom:16px; display:flex; gap:10px; z-index:7; opacity:0; transition:opacity .3s; }
+  .stage:hover .controls, .controls.show { opacity:1; }
+  .controls button { background:rgba(20,14,40,.85); color:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 16px; font-size:16px; cursor:pointer; backdrop-filter:blur(8px); }
+  .controls button:hover { border-color:var(--pink); }
+
+  .banner { position:absolute; top:16px; left:16px; z-index:4; background:rgba(11,8,22,.8); border:1px solid var(--line); border-radius:14px; padding:10px 16px; backdrop-filter:blur(8px); max-width:60%; pointer-events:none; }
+  .banner b { color:var(--pink); }
+  .banner small { color:var(--dim); display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  /* Sidebar */
+  .side { background:var(--panel); border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .side h2 { font-size:13px; letter-spacing:3px; text-transform:uppercase; color:var(--dim); padding:18px 20px 8px; display:flex; justify-content:space-between; }
+  .now { margin:0 14px; padding:12px; border-radius:14px; background:linear-gradient(135deg,rgba(255,61,154,.18),rgba(138,61,255,.12)); border:1px solid rgba(255,61,154,.35); display:flex; gap:12px; align-items:center; }
+  .now img { width:96px; height:54px; object-fit:cover; border-radius:8px; flex:none; }
+  .meta { min-width:0; }
+  .meta .t { font-weight:600; font-size:15px; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .meta .s { color:var(--pink); font-weight:700; font-size:14px; margin-top:3px; }
+  .list { flex:1; overflow-y:auto; padding:0 14px 10px; min-height:0; }
+  .item { display:flex; gap:12px; align-items:center; padding:10px 8px; border-bottom:1px solid var(--line); }
+  .item .n { width:26px; text-align:center; font-weight:800; color:var(--cyan); font-size:18px; flex:none; }
+  .item img { width:72px; height:40px; object-fit:cover; border-radius:6px; flex:none; }
+  .item .meta .t { font-size:14px; }
+  .item .meta .s { font-size:13px; }
+  .item .x { margin-left:auto; background:none; border:0; color:var(--dim); font-size:18px; cursor:pointer; padding:4px 8px; opacity:0; }
+  .item:hover .x { opacity:1; }
+  .empty { color:var(--dim); text-align:center; padding:30px 10px; font-size:15px; }
+  .join { border-top:1px solid var(--line); padding:16px 20px; display:flex; gap:14px; align-items:center; }
+  .join .qr { background:#fff; padding:6px; border-radius:10px; width:112px; flex:none; }
+  .join .qr img { width:100%; display:block; }
+  .join b { font-size:18px; display:block; margin-bottom:4px; }
+  .join .u { color:var(--cyan); font-size:13px; word-break:break-all; }
+
+  .status { position:fixed; top:10px; right:10px; z-index:20; background:#c0392b; color:#fff; padding:6px 12px; border-radius:8px; font-size:13px; }
+
+  @media (max-width: 900px), (orientation: portrait) {
+    .app { grid-template-columns:1fr; grid-template-rows:56vw 1fr; }
+    .side { border-left:0; border-top:1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="stage" id="stage">
+    <div id="player"></div>
+
+    <div class="banner hidden" id="banner"></div>
+
+    <!-- First tap: browsers need one tap before they allow sound -->
+    <div class="overlay" id="startScreen">
+      <div class="brand">🎤 Party <span>Karaoke</span></div>
+      <div class="big-qr"><img class="qrImg" alt="QR code to join"></div>
+      <div class="url joinUrl"></div>
+      <div class="hint">Scan to join and add your songs</div>
+      <button class="btn-start" id="startBtn">Tap to start</button>
+    </div>
+
+    <!-- Idle: nothing in queue -->
+    <div class="overlay hidden" id="idleScreen">
+      <div class="brand">🎤 Party <span>Karaoke</span></div>
+      <div class="big-qr"><img class="qrImg" alt="QR code to join"></div>
+      <div class="url joinUrl"></div>
+      <div class="hint">Scan with your phone camera to pick a song</div>
+    </div>
+
+    <!-- Between songs -->
+    <div class="overlay hidden" id="nextScreen">
+      <div class="next-label">Up next</div>
+      <div class="next-singer" id="nextSinger"></div>
+      <div class="next-title" id="nextTitle"></div>
+      <div class="countdown" id="countdown"></div>
+    </div>
+
+    <button class="btn-start tap-play hidden" id="tapPlay">▶ Tap to play</button>
+
+    <div class="controls" id="controls">
+      <button id="pauseBtn">⏯ Pause</button>
+      <button id="restartBtn">⏮ Restart</button>
+      <button id="skipBtn">⏭ Skip</button>
+      <button id="wideBtn">⛶ Hide list</button>
+      <button id="fsBtn">⤢ Fullscreen</button>
+    </div>
+  </div>
+
+  <aside class="side">
+    <h2>Now singing</h2>
+    <div id="now"></div>
+    <h2><span>Up next</span><span id="count"></span></h2>
+    <div class="list" id="list"></div>
+    <div class="join">
+      <div class="qr"><img class="qrImg" alt="QR code"></div>
+      <div><b>Add a song!</b><div class="u joinUrl"></div></div>
+    </div>
+  </aside>
+</div>
+<div class="status hidden" id="status">Reconnecting…</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const INTERSTITIAL_SECONDS = 6;
+
+const params = new URLSearchParams(location.search);
+const adminKey = params.get('admin') || localStorage.getItem('karaokeAdmin') || '';
+if (params.get('admin')) { localStorage.setItem('karaokeAdmin', adminKey); history.replaceState(null, '', '/'); }
+
+let ws, state = null, player = null, playerReady = false, started = false;
+let loadedId = null, nextTimer = null, countdownTimer = null, watchdog = null;
+
+// ---------- info / QR
+fetch('/api/info').then((r) => r.json()).then((info) => {
+  document.querySelectorAll('.qrImg').forEach((img) => (img.src = info.qr));
+  document.querySelectorAll('.joinUrl').forEach((el) => (el.textContent = info.joinUrl.replace(/^https?:\/\//, '')));
+});
+
+// ---------- websocket
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.onopen = () => { $('status').classList.add('hidden'); send({ type: 'hello', role: 'host', clientId: 'host', admin: adminKey }); };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'state') { state = m.state; render(); syncPlayer(); }
+    if (m.type === 'control') handleControl(m.action);
+    if (m.type === 'needKey') {
+      $('startScreen').innerHTML = '<div class="brand">🔒 Host key needed</div><div class="hint" style="max-width:560px;margin-top:2vh">This is the main screen. Open it with your host link (it ends in <b>/?admin=YOUR_KEY</b>).<br>Guests should scan the QR code or go to <b>/join</b> instead.</div>';
+      show('startScreen');
+    }
+  };
+  ws.onclose = () => { $('status').classList.remove('hidden'); setTimeout(connect, 1500); };
+}
+const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+connect();
+
+// ---------- render queue
+function render() {
+  const np = state.nowPlaying;
+  $('now').innerHTML = np
+    ? `<div class="now"><img src="${esc(np.thumb)}" alt=""><div class="meta"><div class="t">${esc(np.title)}</div><div class="s">🎤 ${esc(np.singer)}</div></div></div>`
+    : `<div class="empty">Nobody yet — scan the code!</div>`;
+  $('count').textContent = state.queue.length ? state.queue.length + (state.queue.length === 1 ? ' song' : ' songs') : '';
+  $('list').innerHTML = state.queue.length
+    ? state.queue.map((s, i) => `
+        <div class="item">
+          <div class="n">${i + 1}</div>
+          <img src="${esc(s.thumb)}" alt="">
+          <div class="meta"><div class="t">${esc(s.title)}</div><div class="s">${esc(s.singer)}</div></div>
+          <button class="x" title="Remove" data-id="${esc(s.id)}">✕</button>
+        </div>`).join('')
+    : `<div class="empty">Queue is empty</div>`;
+  $('banner').innerHTML = np ? `🎤 <b>${esc(np.singer)}</b><small>${esc(np.title)}</small>` : '';
+}
+$('list').addEventListener('click', (e) => {
+  const b = e.target.closest('.x');
+  if (b && confirm('Remove this song?')) send({ type: 'remove', id: b.dataset.id });
+});
+
+// ---------- YouTube player
+const tag = document.createElement('script');
+tag.src = 'https://www.youtube.com/iframe_api';
+document.head.appendChild(tag);
+
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player('player', {
+    width: '100%', height: '100%',
+    playerVars: { autoplay: 1, controls: 1, rel: 0, modestbranding: 1, playsinline: 1, fs: 0, iv_load_policy: 3 },
+    events: {
+      onReady: () => { playerReady = true; syncPlayer(); },
+      onStateChange: (e) => {
+        if (e.data === YT.PlayerState.PLAYING) { $('tapPlay').classList.add('hidden'); $('pauseBtn').textContent = '⏯ Pause'; }
+        if (e.data === YT.PlayerState.PAUSED) $('pauseBtn').textContent = '▶ Play';
+        if (e.data === YT.PlayerState.ENDED && loadedId) send({ type: 'ended', id: loadedId });
+      },
+      // 100 = removed/private, 101/150 = owner blocked embedding, 2/5 = bad id / HTML5 error
+      onError: (e) => { if (loadedId) send({ type: 'error', id: loadedId, code: e.data }); },
+    },
+  });
+};
+
+function show(id) {
+  ['startScreen', 'idleScreen', 'nextScreen'].forEach((s) => $(s).classList.toggle('hidden', s !== id));
+}
+
+function syncPlayer() {
+  if (!started || !state || !playerReady) return;
+  const np = state.nowPlaying;
+
+  if (!np) {
+    clearTimers();
+    if (loadedId) { try { player.stopVideo(); } catch {} }
+    loadedId = null;
+    $('banner').classList.add('hidden');
+    $('tapPlay').classList.add('hidden');
+    show('idleScreen');
+    return;
+  }
+  if (np.id === loadedId) return;
+
+  // New song: show "Up next" card with a countdown, then play.
+  clearTimers();
+  loadedId = np.id;
+  try { player.stopVideo(); } catch {}
+  $('banner').classList.add('hidden');
+  $('tapPlay').classList.add('hidden');
+  $('nextSinger').textContent = np.singer;
+  $('nextTitle').textContent = np.title;
+  show('nextScreen');
+  let n = INTERSTITIAL_SECONDS;
+  $('countdown').textContent = n;
+  countdownTimer = setInterval(() => { n -= 1; $('countdown').textContent = n > 0 ? n : '🎶'; }, 1000);
+  nextTimer = setTimeout(() => playCurrent(np), INTERSTITIAL_SECONDS * 1000);
+}
+
+function playCurrent(np) {
+  clearTimers();
+  show(null);
+  $('banner').classList.remove('hidden');
+  setTimeout(() => $('banner').classList.add('hidden'), 12000);
+  player.loadVideoById(np.videoId);
+  // If the browser blocked autoplay, offer a big play button.
+  watchdog = setTimeout(() => {
+    const st = player.getPlayerState?.();
+    if (st !== YT.PlayerState.PLAYING && st !== YT.PlayerState.BUFFERING) $('tapPlay').classList.remove('hidden');
+  }, 4000);
+}
+
+function clearTimers() { clearTimeout(nextTimer); clearInterval(countdownTimer); clearTimeout(watchdog); }
+
+$('startBtn').onclick = () => {
+  started = true;
+  show(null);
+  // Prime audio within the tap gesture (helps on iPad/Safari)
+  try { player && player.playVideo(); } catch {}
+  syncPlayer();
+  if (state && !state.nowPlaying) show('idleScreen');
+  document.documentElement.requestFullscreen?.().catch(() => {});
+};
+$('tapPlay').onclick = () => { player.playVideo(); $('tapPlay').classList.add('hidden'); };
+
+// ---------- controls
+function handleControl(action) {
+  if (!playerReady) return;
+  if (action === 'toggle') player.getPlayerState() === YT.PlayerState.PLAYING ? player.pauseVideo() : player.playVideo();
+  if (action === 'restart') { player.seekTo(0, true); player.playVideo(); }
+}
+$('pauseBtn').onclick = () => handleControl('toggle');
+$('restartBtn').onclick = () => handleControl('restart');
+$('skipBtn').onclick = () => state?.nowPlaying && send({ type: 'skip', id: state.nowPlaying.id });
+$('wideBtn').onclick = () => {
+  const wide = $('app').classList.toggle('wide');
+  $('wideBtn').textContent = wide ? '☰ Show list' : '⛶ Hide list';
+};
+$('fsBtn').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+
+// Show controls briefly on tap (touch screens have no hover)
+let ctlTimer;
+$('stage').addEventListener('touchstart', () => {
+  $('controls').classList.add('show');
+  clearTimeout(ctlTimer);
+  ctlTimer = setTimeout(() => $('controls').classList.remove('show'), 4000);
+}, { passive: true });
+
+// Keyboard / TV remote shortcuts
+document.addEventListener('keydown', (e) => {
+  if (e.key === ' ' || e.key === 'MediaPlayPause') { e.preventDefault(); handleControl('toggle'); }
+  if (e.key === 'n' || e.key === 'MediaTrackNext') $('skipBtn').click();
+  if (e.key === 'l') $('wideBtn').click();
+  if (e.key === 'f') $('fsBtn').click();
+});
+
+// Keep iPad screen awake while running
+if ('wakeLock' in navigator) {
+  const lock = () => navigator.wakeLock.request('screen').catch(() => {});
+  lock();
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && lock());
+}
+</script>
+</body>
+</html>
