@@ -475,8 +475,10 @@ setInterval(() => {
 server.listen(PORT, '0.0.0.0', () => {
   const lan = PUBLIC_URL || `http://${lanAddress()}:${PORT}`;
   console.log('\n🎤  Party Karaoke is running!\n');
-  console.log(`   Main screen (open on iPad / TV):  ${lan}/${LOCK_HOST ? '?admin=' + ADMIN_TOKEN : ''}`);
+  // Hosted (ADMIN_TOKEN set): never print the key, since hosting logs may be seen by others.
+  const keyHint = LOCK_HOST ? '?admin=<your ADMIN_TOKEN>' : '';
+  console.log(`   Main screen (open on iPad / TV):  ${lan}/${keyHint}`);
   console.log(`   Guests join at:                   ${lan}/join`);
-  console.log(`   Your remote control (keep private): ${lan}/join?admin=${ADMIN_TOKEN}`);
+  console.log(`   Your remote control (keep private): ${lan}/join?admin=${LOCK_HOST ? '<your ADMIN_TOKEN>' : ADMIN_TOKEN}`);
   console.log(`   Search mode: ${API_KEY ? 'YouTube Data API' : 'no API key (set YOUTUBE_API_KEY for the most reliable search)'}\n`);
 });
