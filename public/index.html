@@ -139,7 +139,8 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-const INTERSTITIAL_SECONDS = 6;
+// Seconds to show the "Up next: NAME" card before each song. 0 = start the video right away.
+const INTERSTITIAL_SECONDS = 0;
 
 const params = new URLSearchParams(location.search);
 const adminKey = (params.get('admin') || '').replace(/ /g, '+') || localStorage.getItem('karaokeAdmin') || '';
@@ -244,9 +245,12 @@ function syncPlayer() {
   }
   if (np.id === loadedId) return;
 
-  // New song: show "Up next" card with a countdown, then play.
+  // New song
   clearTimers();
   loadedId = np.id;
+  if (INTERSTITIAL_SECONDS <= 0) { playCurrent(np); return; }
+
+  // Show "Up next" card with a countdown, then play.
   try { player.pauseVideo(); } catch {}
   $('banner').classList.add('hidden');
   $('tapPlay').classList.add('hidden');
@@ -264,7 +268,8 @@ function playCurrent(np) {
   clearTimers();
   show(null);
   $('banner').classList.remove('hidden');
-  setTimeout(() => $('banner').classList.add('hidden'), 12000);
+  clearTimeout(window.__bannerTimer);
+  window.__bannerTimer = setTimeout(() => $('banner').classList.add('hidden'), 12000);
   log('loading video');
   player.loadVideoById(np.videoId);
   // If the browser blocked autoplay, offer a big play button.

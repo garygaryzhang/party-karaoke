@@ -459,7 +459,7 @@ wss.on('connection', (ws) => {
             console.log(`Ignored "ended" for ${state.nowPlaying.videoId} only ${secs}s after it started`);
             return;
           }
-          console.log(`Song ended: ${state.nowPlaying.videoId} "${state.nowPlaying.title}" after ${secs}s (incl. 6s intro)`);
+          console.log(`Song ended: ${state.nowPlaying.videoId} "${state.nowPlaying.title}" after ${secs}s`);
         }
         if (m.type === 'error') { handlePlaybackError(state.nowPlaying, Number(m.code) || 0); break; }
         advance();
