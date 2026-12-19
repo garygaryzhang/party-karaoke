@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0b0816">
 <title>Party Karaoke – Add songs</title>
 <style>
@@ -97,6 +98,8 @@
 </div>
 
 <div class="toast hidden" id="toast"></div>
+<!-- Hidden, muted player used to test whether search results can play on the big screen -->
+<div style="position:fixed;right:0;bottom:0;width:200px;height:113px;opacity:0.01;pointer-events:none;z-index:-1"><div id="ytcheck"></div></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -180,6 +183,7 @@ $('searchForm').onsubmit = async (e) => {
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Search failed');
     lastResults = d.results; lastHidden = d.hidden || 0;
+    startChecks();
     renderResults();
   } catch (err) {
     $('searchView').innerHTML = `<div class="msg">😕 ${esc(err.message)}</div>`;
@@ -199,10 +203,75 @@ function renderResults() {
     const added = inQueue(r.videoId);
     return `<div class="row">
       <img src="${esc(r.thumb)}" alt="" loading="lazy">
-      <div class="meta"><div class="t">${esc(r.title)}</div><div class="c">${esc(r.channel)}${r.duration ? ' · ' + esc(r.duration) : ''}</div></div>
+      <div class="meta"><div class="t">${esc(r.title)}</div><div class="c">${esc(r.channel)}${r.duration ? ' · ' + esc(r.duration) : ''}</div>${r.verified ? '<div class="c" style="color:#2bb673">✓ plays on the big screen</div>' : r.checking ? '<div class="c">checking…</div>' : ''}</div>
       <button class="add ${added ? 'done' : ''}" data-i="${i}" aria-label="Add">${added ? '✓' : '+'}</button>
     </div>`;
   }).join('') + (lastHidden ? `<div class="msg" style="padding:16px">${lastHidden} video${lastHidden > 1 ? 's were' : ' was'} hidden because ${lastHidden > 1 ? "they can't" : "it can't"} play on the big screen.</div>` : '');
+}
+
+// ---------- test results in a real (hidden, muted) YouTube player
+let checker = null, checkerReady = false, checkGen = 0, current = null;
+const BLOCK_CODES = [100, 101, 150, 152];
+(function loadYT() {
+  const t = document.createElement('script');
+  t.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(t);
+})();
+window.onYouTubeIframeAPIReady = () => {
+  checker = new YT.Player('ytcheck', {
+    width: 200, height: 113, host: 'https://www.youtube.com',
+    playerVars: { autoplay: 1, mute: 1, playsinline: 1, controls: 0, origin: location.origin },
+    events: {
+      onReady: () => { checkerReady = true; startChecks(); },
+      onStateChange: (e) => current && current.onState(e.data),
+      onError: (e) => current && current.onError(e.data),
+    },
+  });
+};
+
+function checkOne(videoId) {
+  return new Promise((resolve) => {
+    let done = false, bufTimer = null;
+    const finish = (result) => {
+      if (done) return;
+      done = true; current = null;
+      clearTimeout(timeout); clearTimeout(bufTimer);
+      try { checker.pauseVideo(); } catch {}
+      resolve(result);
+    };
+    const timeout = setTimeout(() => finish({ ok: null }), 7000);
+    current = {
+      onState: (st) => {
+        if (st === 1) finish({ ok: true });
+        if (st === 3 && !bufTimer) bufTimer = setTimeout(() => finish({ ok: true }), 2500);
+      },
+      onError: (code) => finish({ ok: false, code }),
+    };
+    try { checker.mute(); checker.loadVideoById(videoId); } catch { finish({ ok: null }); }
+  });
+}
+
+async function startChecks() {
+  if (!checkerReady || !lastResults.length) return;
+  const gen = ++checkGen;
+  lastResults.forEach((r) => { if (!r.verified) r.checking = true; });
+  renderResults();
+  for (const r of [...lastResults]) {
+    if (gen !== checkGen) return; // a new search started
+    if (r.verified) continue;
+    const res = await checkOne(r.videoId);
+    if (gen !== checkGen) return;
+    r.checking = false;
+    if (res.ok === false && BLOCK_CODES.includes(res.code)) {
+      lastResults = lastResults.filter((x) => x !== r);
+      lastHidden++;
+      send({ type: 'checked', videoId: r.videoId, ok: false, code: res.code });
+    } else if (res.ok === true) {
+      r.verified = true;
+      send({ type: 'checked', videoId: r.videoId, ok: true });
+    }
+    renderResults();
+  }
 }
 
 $('searchView').addEventListener('click', (e) => {

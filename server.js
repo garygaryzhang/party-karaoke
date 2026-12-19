@@ -21,7 +21,7 @@ const ADMIN_TOKEN = process.env.ADMIN_TOKEN || crypto.randomBytes(4).toString('h
 const LOCK_HOST = !!process.env.ADMIN_TOKEN;
 
 // ---------------------------------------------------------------- state
-let state = { nowPlaying: null, queue: [], history: [], fairRotation: true };
+let state = { nowPlaying: null, queue: [], history: [], fairRotation: true, blocked: {} };
 try {
   const saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
   state = { ...state, ...saved };
@@ -186,7 +186,18 @@ function videoIdFromText(text) {
 const embedCache = new Map();
 const EMBED_URL = PUBLIC_URL || 'http://localhost';
 
+// Videos confirmed blocked by a real player (main screen or a guest's phone). Shared and saved.
+const BLOCK_CODES = [100, 101, 150, 152];
+function markBlocked(videoId) {
+  if (!/^[\w-]{11}$/.test(videoId) || state.blocked[videoId]) return;
+  state.blocked[videoId] = Date.now();
+  const ids = Object.keys(state.blocked);
+  if (ids.length > 3000) ids.sort((a, b) => state.blocked[a] - state.blocked[b]).slice(0, ids.length - 3000).forEach((id) => delete state.blocked[id]);
+  save();
+}
+
 async function embedStatus(videoId) {
+  if (state.blocked[videoId]) return false;
   const c = embedCache.get(videoId);
   if (c && Date.now() - c.t < 6 * 3600 * 1000) return c.ok;
   let ok = null;
@@ -230,6 +241,7 @@ async function filterPlayable(results) {
   const stats = { ok: 0, blocked: 0, unknown: 0 };
   statuses.forEach((st) => stats[st === true ? 'ok' : st === false ? 'blocked' : 'unknown']++);
   console.log(`Embed check: ${stats.ok} playable, ${stats.blocked} blocked, ${stats.unknown} unknown`);
+  kept.forEach((r) => (r.verified = embedCache.get(r.videoId)?.ok === true && embedCache.get(r.videoId)?.real === true));
   return { results: kept, hidden: stats.blocked };
 }
 
@@ -281,7 +293,12 @@ app.get('/api/search', async (req, res) => {
 
   const key = q.toLowerCase();
   const hit = searchCache.get(key);
-  if (hit && Date.now() - hit.t < 10 * 60 * 1000) return res.json(hit.data);
+  if (hit && Date.now() - hit.t < 10 * 60 * 1000) {
+    // Re-apply the shared blocklist: someone may have found a blocked video since this was cached.
+    const results = hit.data.results.filter((r) => !state.blocked[r.videoId])
+      .map((r) => ({ ...r, verified: embedCache.get(r.videoId)?.real === true && embedCache.get(r.videoId)?.ok === true }));
+    return res.json({ results, hidden: hit.data.hidden + hit.data.results.length - results.length });
+  }
   try {
     const raw = API_KEY ? await searchWithApi(q) : await searchWithoutKey(q);
     const data = await filterPlayable(raw);
@@ -336,7 +353,7 @@ async function handlePlaybackError(np, code) {
   np.handlingError = true;
   np.error = code;
   np.tried = [...(np.tried || []), np.videoId];
-  embedCache.set(np.videoId, { ok: false, t: Date.now() });
+  if (BLOCK_CODES.includes(code)) markBlocked(np.videoId);
   console.log(`Video ${np.videoId} "${np.title}" failed with YouTube error ${code}`);
 
   let alt = null;
@@ -414,6 +431,18 @@ wss.on('connection', (ws) => {
         if (!priv && np.clientId !== ws.clientId) return;
         advance();
         broadcast();
+        break;
+      }
+
+      case 'checked': {
+        // A guest's phone tested a search result in a real YouTube player.
+        const vid = String(m.videoId || '');
+        if (!/^[\w-]{11}$/.test(vid)) return;
+        if (m.ok === true) embedCache.set(vid, { ok: true, real: true, t: Date.now() });
+        else if (m.ok === false && BLOCK_CODES.includes(Number(m.code))) {
+          console.log(`Phone check: ${vid} blocked (error ${m.code}), hiding it from searches`);
+          markBlocked(vid);
+        }
         break;
       }
 
